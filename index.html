@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>智慧錯題本 | 最終版</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        body { font-family: system-ui; background: #f0f2f5; margin: 0; padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        .card { background: white; border-radius: 32px; padding: 24px; max-width: 400px; width: 100%; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        h2 { text-align: center; margin-bottom: 20px; color: #1e293b; }
+        input, button { width: 100%; padding: 12px; margin: 8px 0; border-radius: 40px; border: 1px solid #cbd5e1; font-size: 16px; box-sizing: border-box; }
+        button { background: #3b82f6; color: white; border: none; font-weight: bold; cursor: pointer; }
+        button.secondary { background: #e2e8f0; color: #1e293b; }
+        .message { margin-top: 12px; padding: 8px; border-radius: 20px; text-align: center; font-size: 14px; }
+        .error { background: #fee2e2; color: #b91c1c; }
+        .success { background: #dcfce7; color: #15803d; }
+        .hidden { display: none; }
+        .mistake-item { border-bottom: 1px solid #e2e8f0; padding: 12px 0; }
+    </style>
+</head>
+<body>
+<div id="loginView" class="card">
+    <h2>📚 智慧錯題本</h2>
+    <input type="email" id="email" placeholder="電子郵件">
+    <input type="password" id="password" placeholder="密碼">
+    <button id="loginBtn">登入</button>
+    <button id="showRegBtn" class="secondary">註冊新帳號</button>
+    <div id="loginMsg" class="message hidden"></div>
+</div>
+
+<div id="regView" class="card hidden">
+    <h2>📝 註冊</h2>
+    <input type="email" id="regEmail" placeholder="電子郵件">
+    <input type="password" id="regPassword" placeholder="密碼 (至少6碼)">
+    <button id="regBtn">註冊</button>
+    <button id="backBtn" class="secondary">返回登入</button>
+    <div id="regMsg" class="message hidden"></div>
+</div>
+
+<div id="appView" class="card hidden">
+    <h2>📖 我的錯題本</h2>
+    <div id="mistakeList">載入中...</div>
+    <button id="logoutBtn" class="secondary" style="margin-top:20px;">登出</button>
+    <button id="addTestBtn" style="margin-top:12px;">➕ 新增測試錯題</button>
+    <div id="appMsg" class="message hidden"></div>
+</div>
+
+<script>
+    // ==================== 您的 Supabase 配置 ====================
+    const _SUPABASE_URL = "https://rsuguwhgzyyvhlehpqqu.supabase.co";
+    // 請確保以下 anon key 是您從 Supabase 複製的真實 key（這是您提供的）
+    const _SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJzdWd1d2hnenl5dmhsZWhwcXF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc5ODU4NDUsImV4cCI6MjA5MzU2MTg0NX0.SX9ixJYye0GNdKvcJ5c3FZAeN9s1B_oX7XnU8xwbkR8";
+    // 使用一個不會與其他腳本衝突的變數名
+    const _supabaseClient = window.supabase.createClient(_SUPABASE_URL, _SUPABASE_ANON_KEY);
+    // =======================================================
+
+    // DOM 元素
+    const loginView = document.getElementById('loginView');
+    const regView = document.getElementById('regView');
+    const appView = document.getElementById('appView');
+    const loginBtn = document.getElementById('loginBtn');
+    const showRegBtn = document.getElementById('showRegBtn');
+    const regBtn = document.getElementById('regBtn');
+    const backBtn = document.getElementById('backBtn');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const addTestBtn = document.getElementById('addTestBtn');
+    const mistakeListDiv = document.getElementById('mistakeList');
+    const loginMsg = document.getElementById('loginMsg');
+    const regMsg = document.getElementById('regMsg');
+    const appMsg = document.getElementById('appMsg');
+
+    function showMessage(el, text, isError) {
+        if (!el) return;
+        el.innerText = text;
+        el.classList.remove('hidden', 'error', 'success');
+        el.classList.add(isError ? 'error' : 'success');
+        setTimeout(() => el.classList.add('hidden'), 5000);
+    }
+
+    showRegBtn.onclick = () => { loginView.classList.add('hidden'); regView.classList.remove('hidden'); };
+    backBtn.onclick = () => { regView.classList.add('hidden'); loginView.classList.remove('hidden'); };
+
+    // 註冊
+    regBtn.onclick = async () => {
+        const email = document.getElementById('regEmail').value.trim();
+        const pwd = document.getElementById('regPassword').value;
+        if (!email || !pwd) { showMessage(regMsg, '請填寫郵箱和密碼', true); return; }
+        if (pwd.length < 6) { showMessage(regMsg, '密碼至少 6 碼', true); return; }
+        showMessage(regMsg, '註冊中...', false);
+        const { error } = await _supabaseClient.auth.signUp({ email, password: pwd });
+        if (error) {
+            showMessage(regMsg, '註冊失敗：' + error.message, true);
+        } else {
+            showMessage(regMsg, '✅ 註冊成功！請檢查郵箱驗證信（或直接登入）', false);
+            document.getElementById('regPassword').value = '';
+        }
+    };
+
+    // 登入
+    loginBtn.onclick = async () => {
+        const email = document.getElementById('email').value.trim();
+        const pwd = document.getElementById('password').value;
+        if (!email || !pwd) { showMessage(loginMsg, '請填寫郵箱和密碼', true); return; }
+        showMessage(loginMsg, '登入中...', false);
+        const { error } = await _supabaseClient.auth.signInWithPassword({ email, password: pwd });
+        if (error) {
+            showMessage(loginMsg, '登入失敗：' + error.message, true);
+        } else {
+            showMessage(loginMsg, '登入成功！', false);
+            setTimeout(() => {
+                loginView.classList.add('hidden');
+                appView.classList.remove('hidden');
+                loadMistakes();
+            }, 1000);
+        }
+    };
+
+    // 登出
+    logoutBtn.onclick = async () => {
+        await _supabaseClient.auth.signOut();
+        appView.classList.add('hidden');
+        loginView.classList.remove('hidden');
+        document.getElementById('email').value = '';
+        document.getElementById('password').value = '';
+        if (mistakeListDiv) mistakeListDiv.innerHTML = '載入中...';
+    };
+
+    // 載入錯題
+    async function loadMistakes() {
+        const { data: { user } } = await _supabaseClient.auth.getUser();
+        if (!user) return;
+        const { data, error } = await _supabaseClient.from('mistakes').select('*').eq('user_id', user.id).order('created_at', { ascending: false });
+        if (error) {
+            mistakeListDiv.innerText = '載入失敗：' + error.message;
+            return;
+        }
+        if (!data || data.length === 0) {
+            mistakeListDiv.innerHTML = '<div style="text-align:center; padding:20px;">📭 暫無錯題，點「新增測試錯題」</div>';
+            return;
+        }
+        mistakeListDiv.innerHTML = data.map(item => `
+            <div class="mistake-item">
+                <strong>📌 ${escapeHtml(item.question)}</strong>
+                ✅ 正確答案：${escapeHtml(item.answer)}<br>
+                <small>📅 ${item.date} ｜ 錯 ${item.wrong_count} 次</small>
+            </div>
+        `).join('');
+    }
+
+    function escapeHtml(str) { if (!str) return ''; return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[m]); }
+
+    // 新增測試錯題
+    addTestBtn.onclick = async () => {
+        const { data: { user } } = await _supabaseClient.auth.getUser();
+        if (!user) return;
+        const testId = Date.now().toString();
+        const { error } = await _supabaseClient.from('mistakes').insert({
+            id: testId,
+            user_id: user.id,
+            subj: 'math',
+            question: '3 + 5 = ?',
+            answer: '8',
+            date: new Date().toISOString().slice(0,10),
+            wrong_count: 1
+        });
+        if (error) {
+            showMessage(appMsg, '新增失敗：' + error.message, true);
+        } else {
+            showMessage(appMsg, '新增成功！', false);
+            loadMistakes();
+        }
+    };
+
+    // 初始檢查登入狀態
+    (async () => {
+        const { data: { user } } = await _supabaseClient.auth.getUser();
+        if (user) {
+            loginView.classList.add('hidden');
+            appView.classList.remove('hidden');
+            loadMistakes();
+        } else {
+            loginView.classList.remove('hidden');
+            appView.classList.add('hidden');
+        }
+    })();
+</script>
+</body>
+</html>
